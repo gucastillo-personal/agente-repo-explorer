@@ -2,10 +2,9 @@ import os
 import sys
 import anthropic
 
-from agent_system import SYSTEM
+from agent_system import MAX_TOKENS, MODEL, SYSTEM
 
 client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno
-MODEL = "claude-sonnet-5-5"
 MAX_ITERATIONS = 10
 MAX_FILE_CHARS = 20_000
 MAX_SEARCH_RESULTS = 50
@@ -87,7 +86,7 @@ def run_agent(question):
     messages = [{"role": "user", "content": question}]
     for _ in range(MAX_ITERATIONS):
         resp = client.messages.create(
-            model=MODEL, max_tokens=1024, system=SYSTEM,
+            model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM,
             tools=tools, messages=messages)
         messages.append({"role": "assistant", "content": resp.content})
         if resp.stop_reason != "tool_use":
@@ -95,6 +94,7 @@ def run_agent(question):
         results = []
         for b in resp.content:
             if b.type == "tool_use":
+                print(f"-> {b.name}({b.input})")
                 content, is_error = run_tool(b.name, b.input)
                 results.append({"type": "tool_result", "tool_use_id": b.id,
                                 "content": content, "is_error": is_error})

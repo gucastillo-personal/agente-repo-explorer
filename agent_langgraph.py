@@ -1,12 +1,15 @@
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import SystemMessage
+from langgraph.errors import GraphRecursionError
 from langgraph.graph import StateGraph, MessagesState, START
 from langgraph.prebuilt import ToolNode, tools_condition
 
-from agent_system import SYSTEM
+from agent_system import MAX_TOKENS, MODEL, SYSTEM
 from tools import tools
 
-llm = ChatAnthropic(model="claude-sonnet-5-5", max_tokens=2048).bind_tools(tools)
+RECURSION_LIMIT = 25  # pasos del grafo (agent y tools cuentan por separado)
+
+llm = ChatAnthropic(model=MODEL, max_tokens=MAX_TOKENS).bind_tools(tools)
 
 
 def call_model(state: MessagesState):
@@ -16,22 +19,39 @@ def call_model(state: MessagesState):
 
 builder = StateGraph(MessagesState)
 builder.add_node("agent", call_model)
-builder.add_node("tools", ToolNode(tools))
+builder.add_node("tools", ToolNode(tools, handle_tool_errors=True))
 builder.add_edge(START, "agent")
 builder.add_conditional_edges("agent", tools_condition)
 builder.add_edge("tools", "agent")
 graph = builder.compile()
 
 
-def run_agent(question):
-    result = graph.invoke(
-        {"messages": [("user", question)]},
-        {"recursion_limit": 25},
-    )
-    content = result["messages"][-1].content
+def text_of(message):
+    content = message.content
     if isinstance(content, list):  # a veces llega como lista de bloques
         content = "".join(b["text"] for b in content if b.get("type") == "text")
     return content
+
+
+def run_agent(question):
+    answer = ""
+    try:
+        for update in graph.stream(
+            {"messages": [("user", question)]},
+            {"recursion_limit": RECURSION_LIMIT},
+            stream_mode="updates",
+        ):
+            for node, output in update.items():
+                if node != "agent":
+                    continue
+                message = output["messages"][-1]
+                for call in message.tool_calls:
+                    print(f"-> {call['name']}({call['args']})")
+                answer = text_of(message)
+    except GraphRecursionError:
+        return (f"Se alcanzó el límite de {RECURSION_LIMIT} pasos del grafo "
+                "sin una respuesta final.")
+    return answer
 
 
 if __name__ == "__main__":
