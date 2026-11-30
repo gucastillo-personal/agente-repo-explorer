@@ -2,7 +2,10 @@ import os
 import sys
 import anthropic
 
+from fnmatch import fnmatch
 from agent_system import MAX_TOKENS, MODEL, SYSTEM
+
+
 
 client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno
 MAX_ITERATIONS = 10
@@ -14,6 +17,9 @@ ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 PATH_SCHEMA = {"type": "object",
                "properties": {"path": {"type": "string"}},
                "required": ["path"]}
+DENY_PATTERNS = [".env", ".env.*", ".git", "*.pem", "*.key",
+                 "credenciales*", "credentials*", "secrets*", ".vscode"]
+ALLOWED_NAMES = {".env.example"}
 
 tools = [
     {"name": "list_files",
@@ -29,16 +35,36 @@ tools = [
                       "required": ["query"]}},
 ]
 
+def is_denied(relative_path):
+    for part in relative_path.split(os.sep):
+        name = part.lower()  # en macOS, .ENV abre el mismo archivo que .env
+        if name in ALLOWED_NAMES:
+            continue
+        if any(fnmatch(name, pattern) for pattern in DENY_PATTERNS):
+            return True
+    return False
+
 
 def safe_path(path):
-    full = os.path.abspath(os.path.join(ROOT, path))
-    if os.path.commonpath([ROOT, full]) != ROOT:
+    root = os.path.realpath(ROOT)
+    full = os.path.realpath(os.path.join(root, path))  # resuelve symlinks
+    if os.path.commonpath([root, full]) != root:
         raise ValueError("Ruta fuera del repositorio")
+    if is_denied(os.path.relpath(full, root)):
+        raise PermissionError("Archivo bloqueado")
     return full
 
 
 def list_files(path):
-    return "\n".join(sorted(os.listdir(safe_path(path))))
+    folder = safe_path(path)
+    visible = []
+    for name in os.listdir(folder):
+        try:
+            safe_path(os.path.join(folder, name))
+        except (ValueError, PermissionError):
+            continue
+        visible.append(name)
+    return "\n".join(sorted(visible))
 
 
 def read_file(path):
@@ -56,6 +82,7 @@ def search_text(query):
         for name in filenames:
             file_path = os.path.join(dirpath, name)
             try:
+                safe_path(file_path)  # nueva
                 with open(file_path, "r", encoding="utf-8") as f:
                     for n, line in enumerate(f, 1):
                         if query in line:
@@ -63,8 +90,8 @@ def search_text(query):
                             results.append(f"{rel}:{n}: {line.strip()}")
                             if len(results) >= MAX_SEARCH_RESULTS:
                                 return "\n".join(results)
-            except (UnicodeDecodeError, OSError):
-                continue  # binarios o ilegibles
+            except (ValueError, OSError):  # PermissionError es un OSError
+                continue
     return "\n".join(results) or "Sin resultados"
 
 

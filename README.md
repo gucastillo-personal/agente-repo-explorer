@@ -35,6 +35,16 @@ python agent_langgraph.py /ruta/al/repo
 
 Si no se indica ruta, explora el directorio actual. Ambos abren un prompt interactivo: escribe una pregunta y pulsa Enter. **Se sale con Enter en una línea vacía.** Cada llamada a una herramienta se imprime con el formato `-> nombre({args})`.
 
+### Servidor MCP
+
+Requiere `uv` y Node.js/npm para ejecutar el MCP Inspector. Desde la raíz del proyecto, inicia el servidor con:
+
+```bash
+uv run mcp dev mcp-agent-local/mcp_server.py
+```
+
+Por defecto, explora la raíz del proyecto. Define `REPO_ROOT` para permitirle explorar otro repositorio.
+
 Para depurar el agente manual en VS Code, abre [agent_manual.py](agent_manual.py), marca un punto de parada en `run_agent()` y lanza **Depurar agente-repo-explorer** desde **Run and Debug**.
 
 ## Demo
