@@ -1,4 +1,7 @@
-"""Prompt compartido para los agentes de exploración de repositorios."""
+"""Configuración compartida por los agentes de exploración de repositorios."""
+
+MODEL = "claude-sonnet-5-5"
+MAX_TOKENS = 2048
 
 SYSTEM = (
     "Eres un asistente que explora un repositorio de código para responder "

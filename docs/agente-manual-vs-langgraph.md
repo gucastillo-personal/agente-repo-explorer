@@ -15,11 +15,11 @@ Ambos agentes utilizan el mismo prompt, el mismo modelo Claude y las mismas tres
 
 El archivo [agent_manual.py](../agent_manual.py) define un ciclo manual para cada pregunta:
 
-1. Envía la pregunta y el historial al modelo.
+1. Envía la pregunta y el historial al modelo con el SDK `anthropic` (`client.messages.create`).
 2. Espera una respuesta de Claude.
-3. Si el modelo solicita una herramienta, ejecuta la función correspondiente.
-4. Añade el resultado como una herramienta devoluelta al modelo.
-5. Repite el proceso hasta obtener una respuesta final o alcanzar el límite de iteraciones.
+3. Si `resp.stop_reason == "tool_use"`, ejecuta cada herramienta solicitada, imprime la llamada (`-> nombre({args})`) y la despacha con `run_tool()`.
+4. Añade los resultados como bloques `tool_result` (con `is_error` si falló la herramienta) y los devuelve al modelo.
+5. Repite el proceso hasta obtener una respuesta final (`stop_reason` distinto de `tool_use`) o alcanzar `MAX_ITERATIONS`.
 
 La función principal es `run_agent()` y contiene el bucle de control:
 
@@ -29,7 +29,7 @@ def run_agent(question):
     for _ in range(MAX_ITERATIONS):
         resp = client.messages.create(
             model=MODEL,
-            max_tokens=1024,
+            max_tokens=MAX_TOKENS,
             system=SYSTEM,
             tools=tools,
             messages=messages,
@@ -37,14 +37,14 @@ def run_agent(question):
         # ...
 ```
 
-El archivo [agent_manual.py](../agent_manual.py) también implementa la ejecución directa de herramientas mediante `run_tool()`.
+`run_tool()` solo ejecuta la herramienta pedida y devuelve `(contenido, es_error)`; la decisión de usar herramientas la toma el modelo y el loop la lee en `stop_reason`.
 
 ### 2. Agente con LangGraph
 
 El archivo [agent_langgraph.py](../agent_langgraph.py) crea un grafo de estado con dos nodos:
 
-- **agent**: invoca a `ChatAnthropic` con el prompt del sistema y los mensajes actuales.
-- **tools**: ejecuta las herramientas disponibles mediante `ToolNode`.
+- **agent**: invoca a `ChatAnthropic` (de `langchain_anthropic`) con el prompt del sistema y los mensajes actuales.
+- **tools**: ejecuta las herramientas disponibles mediante `ToolNode`, configurado con `handle_tool_errors=True` para devolver los errores al modelo.
 
 El grafo utiliza `tools_condition` para decidir si después de la respuesta del modelo debe ejecutarse una herramienta o continuar con la respuesta final.
 
@@ -53,7 +53,7 @@ La definición del grafo es:
 ```python
 builder = StateGraph(MessagesState)
 builder.add_node("agent", call_model)
-builder.add_node("tools", ToolNode(tools))
+builder.add_node("tools", ToolNode(tools, handle_tool_errors=True))
 builder.add_edge(START, "agent")
 builder.add_conditional_edges("agent", tools_condition)
 builder.add_edge("tools", "agent")
@@ -86,11 +86,11 @@ El prompt compartido está definido en [agent_system.py](../agent_system.py) y e
 |---|---|---|
 | Ciclo de ejecución | Implementado con un `for` explícito | Gestionado por el grafo |
 | Estado de la conversación | Se mantiene en una lista de mensajes | Se administra mediante `MessagesState` |
-| Decisión sobre herramientas | Se evalúa en `run_tool()` | Se ejecuta con `tools_condition` |
+| Decisión sobre herramientas | Depende de `resp.stop_reason == "tool_use"` | La toma `tools_condition` según las `tool_calls` del mensaje |
 | Ejecución de herramientas | `run_tool()` manual | `ToolNode` |
 | Control del flujo | El desarrollador define el bucle | LangGraph define las transiciones |
-| Repetición del agente | Bucle de iteraciones | Bucle de nodos y aristas |
-| Modelo | `ChatAnthropic` o API directa | `ChatAnthropic` con herramientas vinculadas |
+| Repetición del agente | `MAX_ITERATIONS = 10` vueltas del loop | `recursion_limit=25` pasos del grafo (no equivale a 10 iteraciones) |
+| Cliente del modelo | SDK `anthropic` (`anthropic.Anthropic()`) | `ChatAnthropic` con herramientas vinculadas (`bind_tools`) |
 
 ## Diagrama Mermaid del grafo
 
@@ -101,17 +101,17 @@ config:
     curve: linear
 ---
 graph TD;
-        __start__([<p>__start__</p>]):::first
-        agent(agent)
-        tools(tools)
-        __end__([<p>__end__</p>]):::last
-        __start__ --> agent;
-        agent -.-> __end__;
-        agent -.-> tools;
-        tools --> agent;
-        classDef default fill-opacity:0
-        classDef first fill-opacity:0
-        classDef last fill-opacity:0
+	__start__([<p>__start__</p>]):::first
+	agent(agent)
+	tools(tools)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> agent;
+	agent -.-> __end__;
+	agent -.-> tools;
+	tools --> agent;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
 ```
 
 ## Flujo del grafo
@@ -125,16 +125,17 @@ graph TD;
 
 ## Ejecución
 
-Para ejecutar el agente con LangGraph desde la consola:
+Con el entorno virtual activo y `ANTHROPIC_API_KEY` exportada, para ejecutar cada agente sobre un repositorio:
 
 ```bash
-.venv/bin/python agent_langgraph.py
+python agent_manual.py /ruta/al/repo
+python agent_langgraph.py /ruta/al/repo
 ```
 
 Para imprimir únicamente el diagrama Mermaid:
 
 ```bash
-.venv/bin/python draw_graph_marmaid.py
+python draw_graph_mermaid.py
 ```
 
 ## Conclusión
