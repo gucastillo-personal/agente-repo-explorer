@@ -3,9 +3,8 @@ import sys
 import anthropic
 
 from fnmatch import fnmatch
+
 from agent_system import MAX_TOKENS, MODEL, SYSTEM
-
-
 
 client = anthropic.Anthropic()  # lee ANTHROPIC_API_KEY del entorno
 MAX_ITERATIONS = 10
@@ -82,7 +81,7 @@ def search_text(query):
         for name in filenames:
             file_path = os.path.join(dirpath, name)
             try:
-                safe_path(file_path)  # nueva
+                safe_path(file_path)
                 with open(file_path, "r", encoding="utf-8") as f:
                     for n, line in enumerate(f, 1):
                         if query in line:

@@ -109,7 +109,7 @@ Las implementaciones viven en `agent_manual.py`; `tools.py` las envuelve como he
 | Al alcanzar el límite | Devuelve un mensaje | Se captura `GraphRecursionError` y se devuelve un mensaje |
 | Manejo de errores de herramientas | `run_tool()` atrapa excepciones y devuelve `is_error: True` | `ToolNode(tools, handle_tool_errors=True)` devuelve un `ToolMessage` con `status="error"`. Sin esa opción, un archivo inexistente corta el grafo con `FileNotFoundError` |
 | `max_tokens` | 2048 (`MAX_TOKENS` en `agent_system.py`) | 2048 (el mismo valor) |
-| Líneas de código | `agent_manual.py`: 137 (incluye `safe_path`, schemas y las tres herramientas) | `agent_langgraph.py`: 62 + `tools.py`: 22 (las implementaciones siguen en `agent_manual.py`) |
+| Líneas de código | `agent_manual.py`: 136 (incluye `safe_path`, schemas y las tres herramientas) | `agent_langgraph.py`: 62 + `tools.py`: 22 (las implementaciones siguen en `agent_manual.py`) |
 
 Los dos comparten `agent_system.py` (prompt, modelo y `MAX_TOKENS`, 11 líneas).
 
@@ -161,4 +161,4 @@ graph TD;
 
 **Clase 2.** LangGraph resuelve el andamiaje del agente: el estado de la conversación, el ruteo entre modelo y herramientas y la ejecución de las herramientas quedan declarados como nodos y aristas en vez de un `for` con ifs. A cambio oculta detalles que en la versión manual se ven: el límite se mide en pasos del grafo y no en vueltas del modelo, y un error de herramienta corta todo el grafo salvo que se configure `ToolNode`. Haberlo escrito primero a mano fue lo que permitió notar esas diferencias.
 
-**Clase 3 (borrador para revisar).** MCP separa las herramientas del cliente que decide usarlas: el servidor publica una interfaz estándar (`list_files`, `read_file` y `search_text`), pero no ejecuta su propio loop de agente. Esta separación permite conectar el explorador con distintos clientes; la seguridad sigue siendo responsabilidad del servidor para sus herramientas, y no reemplaza los permisos ni las herramientas propias del cliente.
+**Clase 3.** MCP funciona como un puente entre sistemas y agentes: publica herramientas con nombre, descripción y parámetros en un formato estándar que cualquier cliente compatible puede usar. Escribí el servidor una vez y lo usé desde otro proyecto en Claude Code, sin programar el loop. Darle al agente más capacidad de acción exige más cuidado: quien elige los parámetros es un modelo, así que el servidor valida rutas, bloquea archivos sensibles y devuelve errores útiles sin exponer detalles internos. La denylist tiene límites: solo protege lo que está anotado y no cubre las herramientas propias del cliente.
