@@ -12,9 +12,10 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import agent_manual
 
 # Carpeta que el servidor tiene permitido explorar
-agent_manual.ROOT = os.path.abspath(
-    os.environ.get("REPO_ROOT", str(PROJECT_ROOT))
-)
+root = (os.environ.get("REPO_ROOT")
+        or os.environ.get("CLAUDE_PROJECT_DIR")
+        or PROJECT_ROOT)
+agent_manual.ROOT = os.path.abspath(root)
 
 mcp = MCPServer("repo-explorer")
 

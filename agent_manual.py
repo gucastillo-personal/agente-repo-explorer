@@ -17,7 +17,7 @@ ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 PATH_SCHEMA = {"type": "object",
                "properties": {"path": {"type": "string"}},
                "required": ["path"]}
-DENY_PATTERNS = [".env", ".env.*", ".git", "*.pem", "*.key",
+DENY_PATTERNS = [".env", ".env.*", ".git", ".claude", "*.pem", "*.key",
                  "credenciales*", "credentials*", "secrets*", ".vscode"]
 ALLOWED_NAMES = {".env.example"}
 
